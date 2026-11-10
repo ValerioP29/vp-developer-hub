@@ -3,6 +3,8 @@
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\IncomeController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\TeamController;
@@ -29,6 +31,7 @@ Route::middleware(['auth', 'hub', 'throttle:hub'])->group(function () {
 
         return redirect('/dashboard');
     });
+    Route::delete('/clients/{tenant}', [ResourceController::class, 'destroyClient']);
     Route::get('/manage/{resource}', [ResourceController::class, 'index'])->name('resource.index');
     Route::get('/manage/{resource}/create', [ResourceController::class, 'create'])->name('resource.create');
     Route::post('/manage/{resource}', [ResourceController::class, 'store']);
@@ -45,6 +48,18 @@ Route::middleware(['auth', 'hub', 'throttle:hub'])->group(function () {
     Route::post('/documents', [DocumentController::class, 'store'])->middleware('throttle:20,1');
     Route::get('/documents/{document}/download', [DocumentController::class, 'download']);
     Route::get('/documents/{document}/logo', [DocumentController::class, 'logo']);
+    Route::get('/invoices', [InvoiceController::class, 'index']);
+    Route::get('/income', [IncomeController::class, 'index']);
+    Route::get('/income/csv', [IncomeController::class, 'csv']);
+    Route::get('/admin/settings', [IncomeController::class, 'settings']);
+    Route::put('/admin/settings', [IncomeController::class, 'updateSettings']);
+    Route::get('/invoices/create', [InvoiceController::class, 'create']);
+    Route::post('/invoices', [InvoiceController::class, 'store']);
+    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);
+    Route::get('/invoices/{invoice}/edit', [InvoiceController::class, 'edit']);
+    Route::put('/invoices/{invoice}', [InvoiceController::class, 'update']);
+    Route::post('/invoices/{invoice}/payments', [InvoiceController::class, 'payment']);
+    Route::put('/invoices/{invoice}/payments/{payment}', [InvoiceController::class, 'correctPayment']);
     Route::get('/billing', [BillingController::class, 'index']);
     Route::post('/billing/adjustments', [BillingController::class, 'adjustment']);
     Route::delete('/billing/adjustments/{adjustment}', [BillingController::class, 'removeAdjustment']);

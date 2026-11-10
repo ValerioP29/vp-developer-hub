@@ -12,7 +12,7 @@
         @if($ability==='admin' ? auth()->user()->isAdmin() : auth()->user()->allowed($ability))<a href="{{ $url }}" @class(['nav-link','active'=>request()->is(ltrim($url,'/').'*')])><x-icon :name="$icon"/>{{ $text }}</a>@endif
     @endforeach
     <div class="nav-heading">GESTIONE</div>
-    @php($nav2=[['/billing','Consuntivi','wallet','billing'],['/approvals','Approvazioni','check','approvals'],['/manage/contracts','Contratti','file','billing'],['/documents','Documenti','folder','documents'],['/team','Referenti e accessi','users','team'],['/manage/packages','Pacchetti','grid','admin'],['/manage/categories','Categorie','grid','admin'],['/audit','Registro attività','shield','admin']])
+    @php($nav2=[['/billing','Consuntivi','wallet','billing'],['/invoices','Fatture e incassi','wallet','admin'],['/income','Entrate e accantonamenti','wallet','admin'],['/admin/settings','Impostazioni amministrative','grid','admin'],['/approvals','Approvazioni','check','approvals'],['/manage/contracts','Contratti','file','billing'],['/documents','Documenti','folder','documents'],['/team','Referenti e accessi','users','team'],['/manage/packages','Pacchetti','grid','admin'],['/manage/categories','Categorie','grid','admin'],['/audit','Registro attività','shield','admin']])
     @foreach($nav2 as [$url,$text,$icon,$ability])
         @if($ability==='admin' ? auth()->user()->isAdmin() : auth()->user()->allowed($ability))<a href="{{ $url }}" @class(['nav-link','active'=>request()->is(ltrim($url,'/').'*')])><x-icon :name="$icon"/>{{ $text }}</a>@endif
     @endforeach

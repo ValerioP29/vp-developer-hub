@@ -18,3 +18,5 @@
 @media(max-width:760px){.sidebar{visibility:hidden}.sidebar.open{visibility:visible}}
 
 :root[data-theme=dark] .warning-text{color:#e6bc66}
+
+.income-summary .card-heading{padding:0 0 20px;flex-wrap:wrap;gap:12px}.income-summary .stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}.income-actions{flex-wrap:wrap}

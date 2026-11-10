@@ -31,3 +31,9 @@ L’archivio contiene solo i documenti condivisi con la tua azienda e le rispett
 Un amministratore cliente può invitare utenti del proprio team, disabilitarli e limitarne singole funzioni. Non può creare Super Admin o accedere a un’altra azienda. Se una sezione non è disponibile, il ruolo o le autorizzazioni assegnate potrebbero non comprenderla.
 
 Il pulsante del sole cambia tema chiaro/scuro. Da smartphone il menu si apre con il pulsante in alto a sinistra. Usa Esci quando termini su un dispositivo condiviso.
+
+
+Per gli accordi settimanali il consuntivo distingue monte settimanale concordato, ore previste dal calendario del mese, ore registrate, residue ed extra. Il canone resta fisso; la tariffa equivalente è informativa. Un pacchetto extra richiede una decisione esplicita: verifica nome, prezzo storico e massimali della richiesta. Il costo è proporzionale alle ore effettive entro i limiti approvati; il prezzo del pacchetto non è addebitato automaticamente per intero. Le condizioni già approvate restano storiche anche quando il contratto cambia.
+
+
+Per i consuntivi collegati al registro amministrativo fatture, Parzialmente pagato indica incassi ricevuti con un residuo aperto. Pagato appare soltanto al saldo; una rettifica amministrativa può riaprire il residuo. Il registro completo, i riferimenti bancari e le note amministrative sono riservati all’amministratore globale. I compensi del consuntivo restano distinti dagli incassi.

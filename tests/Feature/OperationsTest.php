@@ -60,7 +60,7 @@ class OperationsTest extends HubTestCase
     {
         $this->post('/manage/clients', ['name' => 'Gamma', 'slug' => 'gamma', 'status' => 'active', 'email' => 'gamma@example.test'])->assertSessionHasNoErrors();
         $t = Tenant::where('slug', 'gamma')->firstOrFail();
-        $this->post('/manage/projects', ['tenant_id' => $t->id, 'name' => 'Progetto Gamma', 'status' => 'active'])->assertSessionHasNoErrors();
+        $this->post('/manage/projects', ['tenant_id' => $t->id, 'name' => 'Progetto Gamma', 'status' => 'in_progress'])->assertSessionHasNoErrors();
         $project = Project::firstOrFail();
         $this->post('/manage/applications', ['tenant_id' => $t->id, 'project_id' => $project->id, 'name' => 'App Gamma', 'status' => 'active'])->assertSessionHasNoErrors();
         $this->put('/manage/clients/'.$t->id, ['name' => 'Gamma', 'slug' => 'gamma', 'status' => 'archived'])->assertSessionHasNoErrors();

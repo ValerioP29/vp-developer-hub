@@ -25,7 +25,7 @@ class ReportController extends Controller
             return Pdf::loadView('hub.report', compact('tenant', 'summary', 'rows'))->setPaper('a4')->setOption(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'isJavascriptEnabled' => false])->download($filename.'.pdf');
         }
 
-        return response()->streamDownload(function () use ($rows) {
+        return response()->streamDownload(function () use ($rows, $summary) {
             $stream = fopen('php://output', 'w');
             fwrite($stream, "\xEF\xBB\xBF");
             fputcsv($stream, ['Data', 'Attività', 'Applicativo', 'Minuti', 'Fatturabile', 'Note pubbliche'], ';', '"', '');
@@ -37,6 +37,13 @@ class ReportController extends Controller
                     return preg_match('/^[\s]*[=+\-@\t\r]/u', $v) ? "'".$v : $v;
                 }, array_values($r));
                 fputcsv($stream, $values, ';', '"', '');
+            }
+            if ($summary['weekly_minutes'] ?? null) {
+                fputcsv($stream, [], ';', '"', '');
+                fputcsv($stream, ['Riepilogo', 'Valore'], ';', '"', '');
+                foreach (['weekly_minutes', 'expected_seconds', 'worked_seconds', 'used_seconds', 'remaining_seconds', 'extra_seconds', 'approved_extra_seconds', 'pending_seconds', 'base_cents', 'equivalent_rate_cents', 'hourly_rate_cents', 'extra_cents', 'total_cents'] as $key) {
+                    fputcsv($stream, [$key, $summary[$key] ?? ''], ';', '"', '');
+                }
             }
             fclose($stream);
         }, $filename.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

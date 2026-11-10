@@ -116,9 +116,9 @@ class AccessTest extends HubTestCase
 
     public function test_tenant_cannot_be_transferred(): void
     {
-        $this->post('/manage/projects', ['tenant_id' => $this->tenant->id, 'name' => 'Project', 'status' => 'active'])->assertRedirect();
+        $this->post('/manage/projects', ['tenant_id' => $this->tenant->id, 'name' => 'Project', 'status' => 'in_progress'])->assertRedirect();
         $id = Project::first()->id;
-        $this->put('/manage/projects/'.$id, ['tenant_id' => $this->other->id, 'name' => 'Moved', 'status' => 'active'])->assertSessionHasErrors('tenant_id');
+        $this->put('/manage/projects/'.$id, ['tenant_id' => $this->other->id, 'name' => 'Moved', 'status' => 'in_progress'])->assertSessionHasErrors('tenant_id');
     }
 
     public function test_headers_protect_reserved_pages(): void

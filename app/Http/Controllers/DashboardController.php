@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\Timer;
 use App\Services\Billing;
+use App\Services\Income;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -38,7 +39,9 @@ class DashboardController extends Controller
         $logo = auth()->user()->isAdmin() ? null : Document::where('category', 'logo')->where('client_visible', true)->latest()->first();
         $timer = auth()->user()->isAdmin() ? Timer::where('user_id', auth()->id())->whereNotNull('started_at')->with('intervention')->first() : null;
 
-        return view('hub.dashboard', compact('month', 'tenants', 'totals', 'metrics', 'recent', 'tickets', 'trend', 'applications', 'services', 'logo', 'timer'));
+        $income = auth()->user()->isAdmin() ? app(Income::class)->report($date->toDateString(), $date->endOfMonth()->toDateString()) : null;
+
+        return view('hub.dashboard', compact('month', 'tenants', 'totals', 'metrics', 'recent', 'tickets', 'trend', 'applications', 'services', 'logo', 'timer', 'income'));
     }
 
     public function audit()

@@ -8,7 +8,7 @@ class Activation extends TenantModel
 
     protected function casts(): array
     {
-        return ['month' => 'date', 'approved_at' => 'datetime', 'carryover' => 'boolean'];
+        return ['weekly_minutes' => 'integer', 'work_schedule' => 'array', 'extra_packages' => 'array', 'month' => 'date', 'approved_at' => 'datetime', 'carryover' => 'boolean'];
     }
 
     public function contract()

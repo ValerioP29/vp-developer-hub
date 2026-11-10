@@ -90,10 +90,10 @@ class TimeTest extends HubTestCase
         $this->assertTrue($this->work->fresh()->billable);
     }
 
-    public function test_new_development_is_always_excluded_from_maintenance(): void
+    public function test_new_development_can_be_explicitly_included_in_contract(): void
     {
         $cat = Category::create(['name' => 'Nuovo sviluppo', 'maintenance' => false]);
         $this->post('/manage/interventions', ['tenant_id' => $this->tenant->id, 'category_id' => $cat->id, 'performed_on' => '2026-10-10', 'title' => 'New work', 'status' => 'planned', 'billable' => 1, 'uses_package' => 1])->assertSessionHasNoErrors();
-        $this->assertFalse(Intervention::latest('id')->first()->uses_package);
+        $this->assertTrue(Intervention::latest('id')->first()->uses_package);
     }
 }

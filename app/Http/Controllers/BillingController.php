@@ -6,6 +6,7 @@ use App\Models\Activation;
 use App\Models\Adjustment;
 use App\Models\Approval;
 use App\Models\Contract;
+use App\Models\Invoice;
 use App\Models\Summary;
 use App\Models\Tenant;
 use App\Models\Ticket;
@@ -31,7 +32,7 @@ class BillingController extends Controller
         $tenant = $selected ? Tenant::findOrFail($selected) : null;
         $preview = $tenant ? $billing->preview($tenant->id, $month) : null;
         $activations = Activation::when($tenant, fn ($q) => $q->where('tenant_id', $tenant->id))->orderByDesc('month')->paginate(12, ['*'], 'activations_page');
-        $summaries = Summary::when($tenant, fn ($q) => $q->where('tenant_id', $tenant->id))->orderByDesc('month')->paginate(12, ['*'], 'summaries_page');
+        $summaries = Summary::with('invoice')->when($tenant, fn ($q) => $q->where('tenant_id', $tenant->id))->orderByDesc('month')->paginate(12, ['*'], 'summaries_page');
         $contracts = $tenant ? Contract::where('tenant_id', $tenant->id)->where('status', 'active')->get() : collect();
 
         return view('hub.billing', compact('month', 'tenants', 'tenant', 'preview', 'activations', 'summaries', 'contracts'));
@@ -72,7 +73,16 @@ class BillingController extends Controller
             $data['invoice_number'] = null;
             $data['invoice_date'] = null;
         }
-        DB::transaction(fn () => $summary->update($data));
+        DB::transaction(function () use ($summary, $data) {
+            Tenant::whereKey($summary->tenant_id)->lockForUpdate()->firstOrFail();
+            if ($summary->invoice) {
+                throw ValidationException::withMessages(['status' => 'La fattura è nel registro: aggiorna gli incassi da Fatture e incassi.']);
+            }
+            if (! empty($data['invoice_number']) && Invoice::where('tenant_id', $summary->tenant_id)->where('issue_year', (int) substr($data['invoice_date'], 0, 4))->where('number_key', Invoice::numberKey($data['invoice_number']))->exists()) {
+                throw ValidationException::withMessages(['invoice_number' => 'Fattura già presente nel registro: evitare riferimenti duplicati.']);
+            }
+            $summary->update($data);
+        });
 
         return back()->with('notice', 'Stato amministrativo aggiornato.');
     }
@@ -115,7 +125,7 @@ class BillingController extends Controller
     public function requestApproval(Request $request, Billing $billing)
     {
         $this->allowed(true);
-        $data = $request->validate(['tenant_id' => 'required|integer', 'ticket_id' => 'nullable|integer', 'month' => 'required|date_format:Y-m', 'title' => 'required|string|max:180', 'description' => 'required|string|max:10000', 'minutes' => 'required|integer|min:1|max:100000', 'amount' => 'required|regex:/^\d+(\.\d{1,2})?$/|numeric|min:0.01|max:1000000']);
+        $data = $request->validate(['extra_choice' => 'nullable|string|max:100', 'tenant_id' => 'required|integer', 'ticket_id' => 'nullable|integer', 'month' => 'required|date_format:Y-m', 'title' => 'required|string|max:180', 'description' => 'required|string|max:10000', 'minutes' => 'required|integer|min:1|max:100000', 'amount' => 'required|regex:/^\d+(\.\d{1,2})?$/|numeric|min:0.01|max:1000000']);
         $tenant = Tenant::findOrFail($data['tenant_id']);
         if (! empty($data['ticket_id'])) {
             abort_unless(Ticket::findOrFail($data['ticket_id'])->tenant_id === $tenant->id, 404);
@@ -124,7 +134,20 @@ class BillingController extends Controller
             Tenant::whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             $month = Billing::month($data['month']);
             $billing->assertOpen($tenant->id, $month, $month->addMonth());
-            $values = collect($data)->except('amount')->all();
+            $package = null;
+            if (! empty($data['extra_choice'])) {
+                $parts = explode(':', $data['extra_choice']);
+                if (count($parts) !== 2 || ! ctype_digit($parts[0]) || ! ctype_digit($parts[1])) {
+                    throw ValidationException::withMessages(['extra_choice' => 'Pacchetto non valido.']);
+                }
+                $activation = Activation::where('tenant_id', $tenant->id)->whereKey($parts[0])->whereDate('month', $month)->whereNotNull('approved_at')->first();
+                $package = $activation?->extra_packages[(int) $parts[1]] ?? null;
+                if (! $package || $data['minutes'] > $package['minutes'] || (int) round($data['amount'] * 100) > $package['price_cents']) {
+                    throw ValidationException::withMessages(['extra_choice' => 'Seleziona un pacchetto dell’attivazione dello stesso cliente/mese e rispetta i suoi massimali.']);
+                }
+            }
+            $values = collect($data)->except(['amount', 'extra_choice'])->all();
+            $values['extra_package'] = $package;
             $values['month'] = $month->toDateString();
             Approval::create($values + ['amount_cents' => (int) round($data['amount'] * 100)]);
         });

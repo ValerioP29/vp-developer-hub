@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Tenant;
 use App\Services\Audit;
+use App\Services\TenantDeletion;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -14,7 +15,7 @@ class TenantData extends Command
 
     protected $description = 'Esporta dati e documenti o cancella un tenant archiviato; operazione controllata e senza cascata implicita.';
 
-    private array $tables = ['adjustments', 'summaries', 'documents', 'approvals', 'timers', 'time_entries', 'interventions', 'ticket_comments', 'tickets', 'activations', 'contracts', 'services', 'applications', 'projects', 'audit_logs'];
+    private array $tables = ['invoice_payments', 'invoices', 'adjustments', 'summaries', 'documents', 'approvals', 'timers', 'time_entries', 'interventions', 'ticket_comments', 'tickets', 'activations', 'contracts', 'services', 'applications', 'projects', 'audit_logs'];
 
     public function handle(): int
     {
@@ -70,9 +71,7 @@ class TenantData extends Command
         $files = DB::table('documents')->where('tenant_id', $tenant->id)->pluck('path')->all();
         DB::transaction(function () use ($tenant) {
             DB::table('tenants')->where('id', $tenant->id)->lockForUpdate()->first();
-            if (DB::table('timers')->where('tenant_id', $tenant->id)->whereNotNull('started_at')->exists()) {
-                throw new \RuntimeException('Interrompere prima i timer attivi.');
-            }
+            TenantDeletion::assertConfirmed($tenant->fresh(), $this->option('confirm'));
             $users = DB::table('users')->where('tenant_id', $tenant->id)->get(['id', 'email']);
             DB::table('sessions')->whereIn('user_id', $users->pluck('id'))->delete();
             DB::table('password_reset_tokens')->whereIn('email', $users->pluck('email'))->delete();

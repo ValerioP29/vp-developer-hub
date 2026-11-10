@@ -7,11 +7,14 @@ Portale privato multi-cliente di **Valerio Persiani Developer**. Applicazione La
 - Workspace amministratore e portale cliente responsive, tema chiaro/scuro, font locali e wordmark tipografico.
 - Clienti, referenti, autorizzazioni per ruolo con revoche granulari, progetti, applicativi e servizi.
 - Contratti con attività incluse/escluse; catalogo pacchetti modificabile; attivazioni mensili approvate e storicizzate.
+- Calendario settimanale opzionale con conteggio mensile reale, canone fisso e pacchetti extra personalizzati soggetti ad approvazione. [Procedura e storico](docs/ADMIN.md#contratti-con-monte-ore-settimanale).
 - Pacchetti a ore, assistenza a consuntivo e canone fisso. Denaro in centesimi, tempo in secondi, riporto opzionale dopo consolidamento.
 - Interventi, note pubbliche/interne, registrazione manuale, timer pausa/ripresa, correzioni con revisione e audit. Nessuna sovrapposizione per operatore.
 - Ticket, commenti, priorità, cronologia, riapertura e allegati privati. Le richieste non consumano ore.
 - Approvazioni esplicite degli extra con tetto di tempo e importo; ore non autorizzate escluse dai compensi.
 - Documenti versionati, download autorizzati e logo aziendale privato.
+- Registro amministrativo delle fatture esterne, acconti e saldi, residui, scadenze e correzioni tracciate; nessun addebito online.
+- Entrate e accantonamenti per Super Admin: incassi effettivi, stima prudenziale configurabile (30% iniziale), disponibile stimato, filtri cliente/periodo e CSV. Nessun calcolo fiscale definitivo.
 - Riepiloghi mensili, PDF/CSV, consolidamento, riferimenti fattura e data pagamento effettivo. Voci manuali separate dai compensi, senza aliquote predefinite.
 - Email configurabili in coda, scheduler, audit, esportazione amministrativa e cancellazione controllata del tenant.
 - Dockerfile, Compose per Coolify, CI, script di backup/ripristino e test automatici.
@@ -94,6 +97,7 @@ Migrazione e rilascio della semplificazione accessi: [IMPLEMENTATION-REPORT.md](
 
 ## Documentazione
 
+- [Guida operativa completa: sezioni, tutorial, FAQ e glossario](docs/GUIDA-OPERATIVA.md)
 - [Guida amministratore](docs/ADMIN.md)
 - [Guida cliente](docs/CLIENT.md)
 - [Architettura e schema](docs/ARCHITECTURE.md)
@@ -105,6 +109,6 @@ Migrazione e rilascio della semplificazione accessi: [IMPLEMENTATION-REPORT.md](
 
 ## Confini della prima versione
 
-Non comprende fatturazione elettronica, pagamenti, firma elettronica, integrazioni con applicativi cliente, SLA impliciti, consulenza fiscale o attestazione di conformità GDPR. Le voci fiscali sono importi manuali separati e non vengono determinate dal software. L’amministratore globale è fidato e può accedere a tutti i tenant; il database non usa RLS, l’isolamento applicativo combina scope, controlli server e chiavi esterne composte.
+Non comprende fatturazione elettronica, elaborazione di pagamenti online, firma elettronica, integrazioni con applicativi cliente, SLA impliciti, consulenza fiscale o attestazione di conformità GDPR. Le voci fiscali sono importi manuali separati e non vengono determinate dal software. L’amministratore globale è fidato e può accedere a tutti i tenant; il database non usa RLS, l’isolamento applicativo combina scope, controlli server e chiavi esterne composte.
 
 Il deploy reale richiede SMTP, segreti, accesso Coolify, dominio HTTPS e verifica dei backup. Il codice non crea DNS e non pubblica automaticamente in produzione. I contratti firmati restano documenti esterni caricati nel portale.

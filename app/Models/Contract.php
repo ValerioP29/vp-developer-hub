@@ -8,6 +8,6 @@ class Contract extends TenantModel
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'carryover' => 'boolean'];
+        return ['weekly_minutes' => 'integer', 'work_schedule' => 'array', 'extra_packages' => 'array', 'starts_on' => 'date', 'ends_on' => 'date', 'carryover' => 'boolean'];
     }
 }

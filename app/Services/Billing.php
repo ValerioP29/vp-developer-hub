@@ -39,7 +39,16 @@ class Billing
     {
         return DB::transaction(function () use ($contract, $data) {
             Tenant::whereKey($contract->tenant_id)->lockForUpdate()->firstOrFail();
+            $contract->refresh();
+            ContractSchedule::validate($contract->weekly_minutes, $contract->work_schedule, $contract->model);
+            $packages = ContractSchedule::packages($contract->extra_packages ?? []);
             $month = self::month($data['month']);
+            if ($contract->weekly_minutes) {
+                $data['included_minutes'] = ContractSchedule::monthlyMinutes($month, $contract->work_schedule);
+                if ((int) $data['fee_cents'] !== (int) $contract->fee_cents) {
+                    throw ValidationException::withMessages(['fee' => 'Per il calendario settimanale confermare il canone fisso del contratto.']);
+                }
+            }
             $this->assertOpen($contract->tenant_id, $month, $month->addMonth());
             if ($contract->status !== 'active' || $contract->starts_on->toDateString() > $month->toDateString() || ($contract->ends_on && $contract->ends_on->toDateString() < $month->endOfMonth()->toDateString())) {
                 throw ValidationException::withMessages(['contract_id' => 'Il contratto deve essere attivo per tutto il mese selezionato.']);
@@ -62,6 +71,7 @@ class Billing
                 'month' => $month->toDateString(), 'label' => $data['label'], 'model' => $contract->model,
                 'included_minutes' => $data['included_minutes'], 'carried_minutes' => $carried, 'carried_remainder_seconds' => $carriedRemainder, 'fee_cents' => $data['fee_cents'],
                 'hourly_rate_cents' => $data['hourly_rate_cents'], 'carryover' => $contract->carryover, 'terms' => $contract->extra_terms,
+                'weekly_minutes' => $contract->weekly_minutes, 'work_schedule' => $contract->work_schedule, 'extra_packages' => $packages,
                 'approved_at' => now(), 'approved_by' => auth()->id(),
             ]);
         });
@@ -120,21 +130,28 @@ class Billing
         if (! $activation) {
             $extra = $includedWork + $separateWork;
         }
-        $approvedSeconds = min($extra, $approvals->sum('minutes') * 60);
         $rate = $activation?->hourly_rate_cents ?? 0;
-        $cap = (int) $approvals->sum('amount_cents');
-        // A monetary cap also limits the authorized time at the historical hourly rate.
-        if ($rate > 0) {
-            $approvedSeconds = min($approvedSeconds, intdiv($cap * 3600, $rate));
-        } else {
-            $approvedSeconds = 0;
-        }
+        // Preserve cumulative caps for legacy approvals; package approvals have their own historical price.
+        $legacy = $approvals->filter(fn ($a) => ! $a->extra_package);
+        $cap = (int) $legacy->sum('amount_cents');
+        $approvedSeconds = $rate > 0 ? min($extra, $legacy->sum('minutes') * 60, intdiv($cap * 3600, $rate)) : 0;
         $extraCents = min($cap, (int) round($approvedSeconds * $rate / 3600, 0, PHP_ROUND_HALF_UP));
+        foreach ($approvals->filter(fn ($a) => (bool) $a->extra_package)->sortBy('id') as $approval) {
+            $package = $approval->extra_package;
+            $duration = $package['minutes'] * 60;
+            $price = $package['price_cents'];
+            $seconds = min($extra - $approvedSeconds, $approval->minutes * 60, $duration, intdiv($approval->amount_cents * $duration, $price));
+            $extraCents += min($approval->amount_cents, (int) round($seconds * $price / $duration, 0, PHP_ROUND_HALF_UP));
+            $approvedSeconds += $seconds;
+        }
         $baseCents = $activation ? (int) $activation->fee_cents : 0;
         $adjustmentCents = array_sum(array_column($adjustments, 'amount_cents'));
         $usageCents = $payg ? (int) round($includedWork * $rate / 3600, 0, PHP_ROUND_HALF_UP) : 0;
 
-        return ['month' => $month->format('Y-m'), 'label' => $activation?->label ?? 'Nessun accordo mensile attivo', 'model' => $activation?->model,
+        return ['weekly_minutes' => $activation?->weekly_minutes, 'work_schedule' => $activation?->work_schedule,
+            'expected_seconds' => ($activation?->included_minutes ?? 0) * 60,
+            'equivalent_rate_cents' => $activation && $activation->included_minutes > 0 ? (int) round($baseCents * 60 / $activation->included_minutes) : null,
+            'month' => $month->format('Y-m'), 'label' => $activation?->label ?? 'Nessun accordo mensile attivo', 'model' => $activation?->model,
             'worked_seconds' => $worked, 'nonbillable_seconds' => $nonbillable, 'included_seconds' => $included, 'used_seconds' => $used,
             'remaining_seconds' => max(0, $included - $used), 'extra_seconds' => $extra, 'approved_extra_seconds' => $approvedSeconds,
             'pending_seconds' => $extra - $approvedSeconds, 'base_cents' => $baseCents, 'usage_cents' => $usageCents, 'extra_cents' => $extraCents,

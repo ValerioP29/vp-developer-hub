@@ -8,7 +8,7 @@ class Approval extends TenantModel
 
     protected function casts(): array
     {
-        return ['month' => 'date', 'decided_at' => 'datetime'];
+        return ['extra_package' => 'array', 'month' => 'date', 'decided_at' => 'datetime'];
     }
 
     public function ticket()

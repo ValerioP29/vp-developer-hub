@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Category;
 use App\Models\Tenant;
+use App\Rules\PublicUrl;
 use App\Services\Audit;
 use App\Services\Billing;
+use App\Services\ContractSchedule;
 use App\Services\Notifier;
+use App\Services\TenantDeletion;
 use App\Support\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +27,15 @@ class ResourceController extends Controller
         }
 
         return $def;
+    }
+
+    public function destroyClient(Request $request, Tenant $tenant)
+    {
+        abort_unless(auth()->user()->isAdmin(), 403);
+        $data = $request->validate(['confirmation' => 'required|string|max:200', 'confirm' => 'accepted']);
+        app(TenantDeletion::class)->deleteEmpty($tenant, $data['confirmation']);
+
+        return redirect('/manage/clients')->with('notice', 'Cliente vuoto eliminato.');
     }
 
     public function index(Request $request, string $resource)
@@ -121,6 +132,11 @@ class ResourceController extends Controller
             }
             $rules[$key] = explode('|', $f['rules']);
         }
+        if ($resource === 'applications') {
+            foreach (['production_url', 'staging_url', 'repository_url'] as $key) {
+                $rules[$key][] = new PublicUrl;
+            }
+        }
         if ($resource === 'clients') {
             $rules['slug'][] = Rule::unique('tenants', 'slug')->ignore($id);
         }
@@ -159,8 +175,11 @@ class ResourceController extends Controller
                 }
             }
         }
-        if ($resource === 'interventions' && ! Category::findOrFail($data['category_id'])->maintenance) {
-            $data['uses_package'] = false;
+        if ($resource === 'contracts') {
+            $data['weekly_minutes'] = $data['weekly_minutes'] ?? null;
+            ContractSchedule::validate(isset($data['weekly_minutes']) ? (int) $data['weekly_minutes'] : null, $data['work_schedule'] ?? null, $data['model']);
+            $data['extra_packages'] = ContractSchedule::packagesFromForm($data['extra_packages'] ?? []);
+            $data['work_schedule'] = array_map(fn ($v) => (int) $v, $data['work_schedule'] ?? []);
         }
         if ($resource === 'contracts' && $data['model'] === 'payg' && ($data['fee_cents'] || $data['included_minutes'])) {
             throw ValidationException::withMessages(['model' => 'Il modello a consuntivo non prevede canone né ore incluse.']);
