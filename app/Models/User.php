@@ -15,7 +15,7 @@ class User extends Authenticatable
 
     protected $fillable = ['name', 'username', 'email', 'password', 'role', 'active'];
 
-    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
+    protected $hidden = ['password', 'remember_token'];
 
     protected static function booted(): void
     {
@@ -34,7 +34,7 @@ class User extends Authenticatable
         return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'active' => 'boolean'];
     }
 
-    /** Accesso riservato al titolare: gli account cliente della versione precedente restano, ma non entrano. */
+    /** Accesso riservato al titolare. */
     public function canEnter(): bool
     {
         return $this->active && $this->role === 'super_admin';

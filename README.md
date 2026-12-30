@@ -37,4 +37,4 @@ Backup: `BACKUP_DIR=/percorso/privato ./scripts/backup.sh`. Ripristino: `./scrip
 
 ## Versione precedente
 
-Il portale completo (area clienti, ticket, contratti, approvazioni, timer, documenti) è nel tag git `v1-portale-completo`. Le sue tabelle e i file caricati non sono stati cancellati; gli account cliente esistono ancora ma non possono entrare.
+Il codice del portale completo (area clienti, ticket, contratti, approvazioni, timer, documenti) è nel branch `v1-portale-completo`, solo come archivio: non va unito a `main`. I suoi dati sono stati eliminati dalla migrazione `drop_old_portal`.

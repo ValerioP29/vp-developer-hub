@@ -46,7 +46,7 @@ class HubTest extends TestCase
     {
         $this->post('/logout');
         $this->get('/dashboard')->assertRedirect('/login');
-        (new User)->forceFill(['name' => 'Cliente', 'username' => 'cliente', 'email' => 'c@example.test', 'password' => 'Test-Password!123', 'role' => 'client_admin', 'tenant_id' => $this->client->id])->save();
+        (new User)->forceFill(['name' => 'Cliente', 'username' => 'cliente', 'email' => 'c@example.test', 'password' => 'Test-Password!123', 'role' => 'client_admin'])->save();
         $this->post('/login', ['login' => 'cliente', 'password' => 'Test-Password!123'])->assertSessionHasErrors('login');
         $this->assertGuest();
         $this->actingAs(User::where('username', 'cliente')->first())->get('/dashboard')->assertRedirect('/login');
