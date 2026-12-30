@@ -11,12 +11,21 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Contracts\LoginResponse;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\LoginRateLimiter;
 
 class FortifyServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->app->singleton(LoginResponse::class, \App\Http\Responses\LoginResponse::class);
+        // «login» è un campo del modulo, non una colonna: senza questo Fortify esegue una query non valida a ogni accesso.
+        $this->app->bind(LoginRateLimiter::class, fn ($app) => new class($app->make(\Illuminate\Cache\RateLimiter::class)) extends LoginRateLimiter
+        {
+            protected function resolveUser(Request $request)
+            {
+                return null;
+            }
+        });
     }
 
     public function boot(): void
