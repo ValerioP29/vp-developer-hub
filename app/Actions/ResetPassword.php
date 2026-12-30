@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Services\Audit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -16,6 +15,5 @@ class ResetPassword implements ResetsUserPasswords
         Validator::make($input, ['password' => ['required', 'confirmed', Password::min(12)->mixedCase()->numbers()->symbols()]])->validate();
         $user->forceFill(['password' => $input['password'], 'remember_token' => Str::random(60)])->save();
         DB::table('sessions')->where('user_id', $user->id)->delete();
-        Audit::record('password_reset', $user);
     }
 }

@@ -1,14 +1,13 @@
-# VP Developer Hub — regole del progetto
+# VP Hub — regole del progetto
 
-Applicazione privata Laravel 13 / PHP 8.4 / PostgreSQL. Leggere README e docs/ARCHITECTURE.md prima di intervenire sui flussi economici o sulle autorizzazioni.
+Gestionale personale a utente singolo. Laravel 13 / PHP 8.4 / PostgreSQL. **Deve restare semplice**: prima di aggiungere una sezione, chiedersi se serve davvero.
 
 - Lavorare soltanto in questo progetto; nessun accesso a GED, CRM, WA_NODE, RAG o loro database.
-- Nessun deploy, modifica DNS, cancellazione di dati reali o pubblicazione repository senza autorizzazione esplicita.
-- Mantenere scope tenant fail-closed e autorizzazioni server. Non usare `withoutGlobalScopes` nei controller per aggirare un controllo di accesso.
-- Relazioni tenant protette anche da chiavi esterne composte. Non fidarsi degli ID o dello slug inviati dal browser.
-- Importi in centesimi e durata in secondi. Attivazioni approvate e mesi consolidati mantengono le condizioni storiche. Nessun extra senza autorizzazione.
-- Le operazioni sul tempo usano i servizi transazionali e il lock dell'operatore; le operazioni economiche il lock tenant.
-- Segreti, upload, log e tracce browser non entrano nel repository. `.env.example` resta senza credenziali.
-- Usare Blade/componenti e asset locali; evitare nuove dipendenze senza un'esigenza concreta.
-- Prima della consegna eseguire i test pertinenti, Pint e build. Per concorrenza usare PostgreSQL con database `_test`. Non eseguire test distruttivi su database reali.
-- Documentare ciò che è stato verificato e ciò che richiede staging o credenziali. Non dichiarare eseguiti test non eseguiti.
+- Nessun deploy, modifica DNS o cancellazione di dati reali senza autorizzazione esplicita.
+- Tutte le pagine stanno dietro `auth` + `owner`: entra solo il titolare (`super_admin`).
+- Importi in centesimi. I conti stanno solo in `app/Services/Figures.php`, a principio di cassa. Gli incassi si annullano (`voided_at`), non si cancellano.
+- Le tabelle della versione precedente (`tenants`, `summaries`, `interventions`, …) non si eliminano: `Client` usa `tenants`, `Payment` usa `invoice_payments`. Migrazioni solo additive.
+- Il PDF di riepilogo può andare al cliente: mai tasse, netto o note private.
+- Repository pubblico: nessun segreto, nome di cliente o importo reale in codice, test o documentazione.
+- Blade e asset locali, niente nuove dipendenze senza un'esigenza concreta.
+- Prima della consegna: `php artisan test`, Pint, build.

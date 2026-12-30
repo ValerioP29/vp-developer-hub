@@ -2,153 +2,166 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AuditLog;
+use App\Models\Client;
 use App\Models\Invoice;
-use App\Models\InvoicePayment;
-use App\Models\Summary;
-use App\Models\Tenant;
-use App\Services\Invoicing;
+use App\Models\Payment;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceController extends Controller
 {
-    private function allowed(): void
-    {
-        abort_unless(auth()->user()->isAdmin() && auth()->user()->allowed('billing'), 403);
-    }
-
-    public function index(Request $request)
-    {
-        $this->allowed();
-        $data = $request->validate(['tenant_id' => 'nullable|integer', 'status' => 'nullable|in:unpaid,partial,paid,overdue', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d'.($request->filled('from') ? '|after_or_equal:from' : '')]);
-        $query = Invoice::query();
-        if (! empty($data['tenant_id'])) {
-            $query->where('tenant_id', Tenant::findOrFail($data['tenant_id'])->id);
-        }
-        foreach (['from' => '>=', 'to' => '<='] as $field => $operator) {
-            if (! empty($data[$field])) {
-                $query->whereDate('issued_on', $operator, $data[$field]);
-            }
-        }
-        $sum = '(SELECT COALESCE(SUM(amount_cents),0) FROM invoice_payments WHERE invoice_payments.invoice_id = invoices.id AND invoice_payments.tenant_id = invoices.tenant_id AND voided_at IS NULL)';
-        match ($data['status'] ?? null) {
-            'paid' => $query->whereRaw("$sum = total_cents"),
-            'partial' => $query->whereRaw("$sum > 0 AND $sum < total_cents"),
-            'unpaid' => $query->whereRaw("$sum = 0"),
-            'overdue' => $query->whereRaw("$sum < total_cents")->whereDate('due_on', '<', now(config('hub.timezone'))->toDateString()),
-            default => null,
-        };
-        $totals = (clone $query)->selectRaw("COALESCE(SUM(total_cents),0) AS billed, COALESCE(SUM($sum),0) AS collected")->first();
-        $invoices = $query->with('tenant')->withSum(['payments' => fn ($q) => $q->whereNull('voided_at')], 'amount_cents')->orderByDesc('issued_on')->orderByDesc('id')->paginate(20)->withQueryString();
-        $tenants = Tenant::orderBy('name')->get();
-
-        return view('hub.invoices.index', compact('invoices', 'totals', 'tenants'));
-    }
-
     public function create(Request $request)
     {
-        $this->allowed();
-        $request->validate(['summary_id' => 'nullable|integer']);
-        $summary = $request->filled('summary_id') ? Summary::findOrFail($request->integer('summary_id')) : null;
-        if ($summary?->invoice) {
-            return redirect('/invoices/'.$summary->invoice->id);
-        }
-        $invoice = new Invoice(['tenant_id' => $summary?->tenant_id, 'summary_id' => $summary?->id, 'number' => $summary?->invoice_number,
-            'issued_on' => $summary?->invoice_date ?? now(config('hub.timezone'))->toDateString(),
-            'total_cents' => $summary ? ($summary->snapshot['amount_due_cents'] ?? $summary->total_cents) : null]);
+        $client = (int) $request->query('cliente');
+        // Propone il tipo usato l'ultima volta con quel cliente.
+        $kind = $client ? Invoice::where('tenant_id', $client)->latest('id')->value('kind') : null;
+        $invoice = new Invoice(['tenant_id' => $client ?: null, 'kind' => $kind ?? 'agency', 'issued_on' => hub_today()]);
 
-        return $this->form($invoice, $summary);
+        return view('hub.invoice-form', ['invoice' => $invoice, 'clients' => $this->clients()]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validated($request) + $request->validate([
+            'repeat' => 'nullable|integer|min:1|max:24', 'paid' => 'nullable|boolean',
+            'paid_on' => 'nullable|required_if_accepted:paid|date_format:Y-m-d|before_or_equal:'.hub_today()->toDateString(),
+        ]);
+        $values = $this->values($data);
+        $repeat = (int) ($data['repeat'] ?? 1);
+        DB::transaction(function () use ($data, $values, $repeat) {
+            $this->assertNumberFree($values);
+            $series = $repeat > 1 ? (string) Str::uuid() : null;
+            for ($n = 0; $n < $repeat; $n++) {
+                $invoice = new Invoice($values + ['series' => $series]);
+                $invoice->issued_on = $invoice->issued_on->addMonthsNoOverflow($n);
+                $invoice->due_on = $invoice->due_on?->addMonthsNoOverflow($n);
+                $invoice->number = $n === 0 ? $invoice->number : null;
+                $invoice->save();
+                if ($n === 0 && ! empty($data['paid'])) {
+                    $this->collect($invoice, $invoice->total_cents, $data['paid_on']);
+                }
+            }
+        });
+
+        return redirect('/clienti/'.$values['tenant_id'])->with('notice', $repeat > 1 ? "Create $repeat fatture, una al mese." : 'Fattura salvata.');
     }
 
     public function edit(Invoice $invoice)
     {
-        $this->allowed();
-
-        return $this->form($invoice, $invoice->summary);
+        return view('hub.invoice-form', ['invoice' => $invoice, 'clients' => $this->clients($invoice->tenant_id), 'following' => $this->following($invoice)->count()]);
     }
 
-    private function form(Invoice $invoice, ?Summary $summary)
+    public function update(Request $request, Invoice $invoice)
     {
-        $tenants = Tenant::orderBy('name')->get();
-        $summaries = Summary::whereDoesntHave('invoice')->with('tenant')->orderByDesc('month')->get();
+        $data = $this->validated($request, $invoice);
+        $values = $this->values($data);
+        DB::transaction(function () use ($request, $invoice, $values) {
+            $invoice = $this->locked($invoice);
+            if ($values['total_cents'] < $invoice->collectedCents()) {
+                throw ValidationException::withMessages(['total' => 'L’importo non può essere più basso di quanto già incassato.']);
+            }
+            $this->assertNumberFree($values, $invoice->id);
+            $following = $request->boolean('following') ? $this->following($invoice)->get() : collect();
+            $invoice->update($values);
+            foreach ($following as $next) {
+                $next->update(collect($values)->only(['kind', 'total_cents', 'description'])->all());
+            }
+        });
 
-        return view('hub.invoices.form', compact('invoice', 'summary', 'summaries', 'tenants'));
+        return redirect('/clienti/'.$invoice->tenant_id)->with('notice', 'Fattura aggiornata.');
     }
 
-    public function store(Request $request, Invoicing $service)
+    public function destroy(Request $request, Invoice $invoice)
     {
-        $this->allowed();
-        $invoice = $service->saveInvoice($this->invoiceData($request));
+        DB::transaction(function () use ($request, $invoice) {
+            $invoice = $this->locked($invoice);
+            if ($invoice->collectedCents() > 0) {
+                throw ValidationException::withMessages(['invoice' => 'Questa fattura ha un incasso: annulla prima l’incasso, poi eliminala.']);
+            }
+            $ids = $request->boolean('following') ? $this->following($invoice)->pluck('id') : collect();
+            $ids->push($invoice->id);
+            DB::table('invoice_payments')->whereIn('invoice_id', $ids)->delete();
+            Invoice::whereIn('id', $ids)->delete();
+        });
 
-        return redirect('/invoices/'.$invoice->id)->with('notice', 'Fattura esterna registrata.');
+        return redirect('/clienti/'.$invoice->tenant_id)->with('notice', 'Fattura eliminata.');
     }
 
-    public function update(Request $request, Invoice $invoice, Invoicing $service)
+    public function pay(Request $request, Invoice $invoice)
     {
-        $this->allowed();
-        $service->saveInvoice($this->invoiceData($request, true), $invoice);
+        $data = $request->validate(['amount' => 'required|string|max:20', 'paid_on' => 'required|date_format:Y-m-d|before_or_equal:'.hub_today()->toDateString()]);
+        $cents = hub_cents($data['amount'], 'amount');
+        DB::transaction(function () use ($invoice, $cents, $data) {
+            $invoice = $this->locked($invoice);
+            if ($cents > $invoice->remainingCents()) {
+                throw ValidationException::withMessages(['amount' => 'Restano da incassare '.hub_money(max(0, $invoice->remainingCents())).': l’importo è troppo alto o la fattura è già saldata.']);
+            }
+            $this->collect($invoice, $cents, $data['paid_on']);
+        });
 
-        return redirect('/invoices/'.$invoice->id)->with('notice', 'Rettifica della fattura registrata.');
+        return back()->with('notice', 'Incasso di '.hub_money($cents).' registrato.');
     }
 
-    private function invoiceData(Request $request, bool $edit = false): array
+    /** Annulla gli incassi della fattura, che torna da incassare. */
+    public function unpay(Invoice $invoice)
     {
-        if (is_string($request->input('number'))) {
-            $request->merge(['number' => trim($request->input('number'))]);
+        DB::transaction(function () use ($invoice) {
+            $this->locked($invoice);
+            Payment::where('invoice_id', $invoice->id)->whereNull('voided_at')->update(['voided_at' => now(), 'correction_reason' => 'Annullato dal gestionale']);
+        });
+
+        return back()->with('notice', 'Incasso annullato: la fattura è di nuovo da incassare.');
+    }
+
+    private function collect(Invoice $invoice, int $cents, string $date): void
+    {
+        Payment::create(['tenant_id' => $invoice->tenant_id, 'invoice_id' => $invoice->id, 'amount_cents' => $cents, 'paid_on' => $date, 'request_key' => (string) Str::uuid()]);
+    }
+
+    private function locked(Invoice $invoice): Invoice
+    {
+        return Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+    }
+
+    /** Le successive della stessa serie mensile, senza incassi. */
+    private function following(Invoice $invoice)
+    {
+        return Invoice::whereNotNull('series')->where('series', $invoice->series)->where('issued_on', '>', $invoice->issued_on->toDateString())->whereDoesntHave('payments');
+    }
+
+    private function clients(?int $include = null)
+    {
+        return Client::where('status', 'active')->when($include, fn ($q) => $q->orWhere('id', $include))->orderBy('name')->get();
+    }
+
+    private function assertNumberFree(array $values, ?int $ignore = null): void
+    {
+        $number = mb_strtolower(trim((string) ($values['number'] ?? '')));
+        if ($number !== '' && Invoice::where(['tenant_id' => $values['tenant_id'], 'issue_year' => (int) substr($values['issued_on'], 0, 4), 'number_key' => $number])
+            ->when($ignore, fn ($q) => $q->where('id', '!=', $ignore))->exists()) {
+            throw ValidationException::withMessages(['number' => 'Questo numero di fattura è già registrato per il cliente nello stesso anno.']);
         }
-
-        return $request->validate([
-            'tenant_id' => $edit ? 'prohibited' : 'required|integer', 'summary_id' => $edit ? 'prohibited' : 'nullable|integer',
-            'number' => 'required|string|max:100', 'issued_on' => 'required|date_format:Y-m-d|before_or_equal:today',
-            'due_on' => 'nullable|date_format:Y-m-d|after_or_equal:issued_on', 'total' => 'required|regex:/^\d+(\.\d{1,2})?$/|numeric|min:0.01|max:1000000',
-            'description' => 'nullable|string|max:10000', 'admin_notes' => 'nullable|string|max:10000',
-            'confirm_legacy_payment' => 'sometimes|accepted', 'version' => $edit ? 'required|integer|min:1' : 'prohibited',
-            'correction_reason' => $edit ? 'required|string|max:2000' : 'prohibited',
-        ]);
     }
 
-    public function show(Invoice $invoice)
+    private function values(array $data): array
     {
-        $this->allowed();
-        $invoice->load(['tenant', 'summary', 'payments' => fn ($q) => $q->orderBy('paid_on')->orderBy('id')]);
-        $history = AuditLog::where('tenant_id', $invoice->tenant_id)->where(function ($q) use ($invoice) {
-            $q->where(fn ($q) => $q->where('subject_type', 'Invoice')->where('subject_id', $invoice->id))
-                ->orWhere(fn ($q) => $q->where('subject_type', 'InvoicePayment')->whereIn('subject_id', $invoice->payments->modelKeys()));
-        })->orderByDesc('id')->get();
-
-        return view('hub.invoices.show', compact('invoice', 'history'));
+        return collect($data)->only(['tenant_id', 'kind', 'number', 'issued_on', 'due_on', 'description', 'admin_notes'])->all()
+            + ['total_cents' => hub_cents($data['total'], 'total')];
     }
 
-    public function payment(Request $request, Invoice $invoice, Invoicing $service)
+    private function validated(Request $request, ?Invoice $invoice = null): array
     {
-        $this->allowed();
-        $service->payment($invoice, $this->paymentData($request));
-
-        return redirect('/invoices/'.$invoice->id)->with('notice', 'Incasso registrato.');
-    }
-
-    public function correctPayment(Request $request, Invoice $invoice, InvoicePayment $payment, Invoicing $service)
-    {
-        $this->allowed();
-        abort_unless($payment->invoice_id === $invoice->id && $payment->tenant_id === $invoice->tenant_id, 404);
-        $service->payment($invoice, $this->paymentData($request, true), $payment);
-
-        return redirect('/invoices/'.$invoice->id)->with('notice', 'Correzione incasso registrata nello storico.');
-    }
-
-    private function paymentData(Request $request, bool $edit = false): array
-    {
-        $void = $edit && $request->boolean('void');
+        // Il cliente di una fattura esistente non cambia: gli incassi sono legati a lui.
         $data = $request->validate([
-            'amount' => ($void ? 'nullable' : 'required').'|regex:/^\d+(\.\d{1,2})?$/|numeric|min:0.01|max:1000000',
-            'paid_on' => ($void ? 'nullable' : 'required').'|date_format:Y-m-d|before_or_equal:today',
-            'method' => 'nullable|string|max:100', 'reference' => 'nullable|string|max:180', 'notes' => 'nullable|string|max:10000',
-            'request_key' => $edit ? 'prohibited' : 'required|uuid', 'version' => $edit ? 'required|integer|min:1' : 'prohibited',
-            'void' => $edit ? 'nullable|boolean' : 'prohibited', 'correction_reason' => $edit ? 'required|string|max:2000' : 'prohibited',
-            'allow_duplicate' => 'sometimes|accepted', 'duplicate_reason' => 'nullable|string|max:2000',
+            'tenant_id' => $invoice ? 'nullable' : 'required|integer|exists:tenants,id',
+            'kind' => 'required|in:'.implode(',', array_keys(Invoice::KINDS)), 'description' => 'nullable|string|max:2000',
+            'number' => 'nullable|string|max:100', 'total' => 'required|string|max:20',
+            'issued_on' => 'required|date_format:Y-m-d|after:1999-12-31|before:2100-01-01',
+            'due_on' => 'nullable|date_format:Y-m-d|after_or_equal:issued_on|before:2100-01-01', 'admin_notes' => 'nullable|string|max:5000',
         ]);
 
-        // Stable null fields make idempotency comparisons independent of omitted optional inputs.
-        return $data + ['method' => null, 'reference' => null, 'notes' => null];
+        return $invoice ? ['tenant_id' => $invoice->tenant_id] + $data : $data;
     }
 }

@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\HubAccess;
+use App\Http\Middleware\OwnerOnly;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             | Request::HEADER_X_FORWARDED_PROTO);
 
         $middleware->append(SecurityHeaders::class);
-        $middleware->alias(['hub' => HubAccess::class]);
+        $middleware->alias(['owner' => OwnerOnly::class]);
         $middleware->redirectGuestsTo('/login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

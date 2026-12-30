@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Actions\ResetPassword;
-use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -30,10 +29,7 @@ class FortifyServiceProvider extends ServiceProvider
             $identifier = mb_strtolower(trim($request->string('login')->toString()));
             $column = str_contains($identifier, '@') ? 'email' : 'username';
             $user = User::whereRaw('LOWER('.$column.') = ?', [$identifier])->first();
-            if (! $user || ! $user->active || ! Hash::check($request->password, $user->password)) {
-                return null;
-            }
-            if (! $user->isAdmin() && Tenant::withoutGlobalScopes()->whereKey($user->tenant_id)->value('status') !== 'active') {
+            if (! $user || ! $user->canEnter() || ! Hash::check($request->password, $user->password)) {
                 return null;
             }
 

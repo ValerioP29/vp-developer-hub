@@ -3,18 +3,17 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
-    protected $attributes = ['active' => true, 'role' => 'client_user'];
+    use Notifiable;
 
-    use HasFactory, Notifiable;
+    protected $attributes = ['active' => true];
 
-    protected $fillable = ['name', 'username', 'email', 'password', 'tenant_id', 'role', 'active', 'permissions'];
+    protected $fillable = ['name', 'username', 'email', 'password', 'role', 'active'];
 
     protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
 
@@ -32,32 +31,12 @@ class User extends Authenticatable
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'active' => 'boolean', 'permissions' => 'array'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'active' => 'boolean'];
     }
 
-    public function isAdmin(): bool
+    /** Accesso riservato al titolare: gli account cliente della versione precedente restano, ma non entrano. */
+    public function canEnter(): bool
     {
-        return $this->role === 'super_admin';
-    }
-
-    public function tenant()
-    {
-        return $this->belongsTo(Tenant::class);
-    }
-
-    public function allowed(string $ability): bool
-    {
-        if (! $this->active) {
-            return false;
-        }
-        if ($this->isAdmin()) {
-            return true;
-        }
-        $base = ['portal', 'tickets', 'documents'];
-        if ($this->role === 'client_admin') {
-            $base = array_merge($base, ['billing', 'approvals', 'team']);
-        }
-
-        return in_array($ability, $base, true) && ! in_array($ability, $this->permissions['denied'] ?? [], true);
+        return $this->active && $this->role === 'super_admin';
     }
 }

@@ -3,10 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Services\Audit;
 use App\Support\Username;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 class SetUsername extends Command
@@ -32,11 +30,7 @@ class SetUsername extends Command
             return self::FAILURE;
         }
 
-        DB::transaction(function () use ($user, $data) {
-            $before = ['username' => $user->username];
-            $user->update($data);
-            Audit::record('username_updated', $user, $before, $data);
-        });
+        $user->update($data);
         $this->info('Username aggiornato: '.$user->username);
 
         return self::SUCCESS;

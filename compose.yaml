@@ -23,7 +23,7 @@ x-hub: &hub
     SESSION_SECURE_COOKIE: 'true'
     SESSION_SAME_SITE: lax
     CACHE_STORE: database
-    QUEUE_CONNECTION: database
+    QUEUE_CONNECTION: sync
     LOG_CHANNEL: stderr
     LOG_LEVEL: warning
     TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
@@ -35,10 +35,6 @@ x-hub: &hub
     MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-hub@valeriopersiani.it}
     MAIL_FROM_NAME: VP Developer Hub
-    HUB_EMAIL_NOTIFICATIONS: ${HUB_EMAIL_NOTIFICATIONS:-false}
-    HUB_UPLOAD_MAX_KB: 10240
-    HUB_AUDIT_RETENTION_DAYS: ${HUB_AUDIT_RETENTION_DAYS:-730}
-    HUB_SESSION_RETENTION_DAYS: ${HUB_SESSION_RETENTION_DAYS:-7}
   volumes:
     - hub-storage:/var/www/html/storage
   depends_on:
@@ -52,33 +48,13 @@ services:
       - '80'
     environment:
       <<: *hub-env
-      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://localhost/health']
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 60s
-  worker:
-    <<: *hub
-    depends_on:
-      database:
-        condition: service_healthy
-      web:
-        condition: service_healthy
-    command: ['php', 'artisan', 'queue:work', '--sleep=3', '--tries=3', '--timeout=90', '--max-time=3600']
-    healthcheck:
-      disable: true
-  scheduler:
-    <<: *hub
-    depends_on:
-      database:
-        condition: service_healthy
-      web:
-        condition: service_healthy
-    command: ['php', 'artisan', 'schedule:work']
-    healthcheck:
-      disable: true
   database:
     image: postgres:16-bookworm
     restart: unless-stopped

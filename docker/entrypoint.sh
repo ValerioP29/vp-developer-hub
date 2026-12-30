@@ -8,7 +8,7 @@ gosu www-data php artisan package:discover --ansi
 gosu www-data php artisan config:cache
 gosu www-data php artisan route:cache
 gosu www-data php artisan view:cache
-# Migrations are an explicit release step; never run them from worker or scheduler.
-if [ "${RUN_MIGRATIONS:-false}" = true ] && [ "$1" = apache2-foreground ]; then gosu www-data php artisan migrate --force; fi
+# Schema aggiornato a ogni rilascio. RUN_MIGRATIONS=false lo disattiva.
+if [ "${RUN_MIGRATIONS:-true}" = true ] && [ "$1" = apache2-foreground ]; then gosu www-data php artisan migrate --force; fi
 if [ "$1" = apache2-foreground ]; then exec docker-php-entrypoint "$@"; fi
 exec gosu www-data "$@"

@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Services\Audit;
 use App\Support\Username;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
@@ -13,7 +12,7 @@ class CreateAdmin extends Command
 {
     protected $signature = 'hub:create-admin {--email=} {--name=} {--username=}';
 
-    protected $description = 'Crea un Super Admin. Password richiesta in modo interattivo.';
+    protected $description = 'Crea il tuo accesso. Password richiesta in modo interattivo.';
 
     public function handle(): int
     {
@@ -25,7 +24,6 @@ class CreateAdmin extends Command
             return self::FAILURE;
         }
         $user = User::create($data + ['role' => 'super_admin', 'active' => true]);
-        Audit::record('admin_created', $user, null, ['email' => $user->email]);
         $this->info('Amministratore creato. Username: '.$user->username);
 
         return self::SUCCESS;
